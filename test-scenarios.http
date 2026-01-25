@@ -1,0 +1,242 @@
+### ==================================================
+### Permify File Manager POC - Test Scenarios
+### ==================================================
+### This file demonstrates RBAC, ABAC, and ReBAC
+### Use with REST Client extension in VS Code
+### ==================================================
+
+@baseUrl = http://localhost:3000
+
+### ----- SETUP: Check Health -----
+GET {{baseUrl}}/health
+
+### ----- SETUP: List Users -----
+GET {{baseUrl}}/users
+
+### ==================================================
+### SCENARIO 1: Basic Ownership (RBAC)
+### ==================================================
+
+### Alice creates a root folder (she becomes owner)
+POST {{baseUrl}}/folders
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "name": "Alice's Documents"
+}
+
+### Save the folder ID from response, e.g., @folderA = <id>
+@folderA = REPLACE_WITH_FOLDER_ID
+
+### Alice can view her folder
+GET {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user1
+
+### Bob CANNOT view Alice's folder (403)
+GET {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user2
+
+### ==================================================
+### SCENARIO 2: Sharing with Roles (RBAC)
+### ==================================================
+
+### Alice shares folder with Bob as "viewer"
+POST {{baseUrl}}/folders/{{folderA}}/share
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "target_user_id": "user2",
+  "role": "viewer"
+}
+
+### Now Bob CAN view the folder
+GET {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user2
+
+### But Bob CANNOT edit (403)
+PUT {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user2
+Content-Type: application/json
+
+{
+  "name": "Bob tries to rename"
+}
+
+### Alice upgrades Bob to "editor"
+POST {{baseUrl}}/folders/{{folderA}}/share
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "target_user_id": "user2",
+  "role": "editor"
+}
+
+### Now Bob CAN edit
+PUT {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user2
+Content-Type: application/json
+
+{
+  "name": "Alice's Documents (Renamed by Bob)"
+}
+
+### But Bob still CANNOT delete (only owner can)
+DELETE {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user2
+
+### ==================================================
+### SCENARIO 3: Nested Folder Inheritance (ReBAC)
+### ==================================================
+
+### Alice creates nested structure: FolderA > FolderB > FolderC
+### FolderA already created above
+
+### Create FolderB inside FolderA
+POST {{baseUrl}}/folders
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "name": "Folder B",
+  "parent_id": "{{folderA}}"
+}
+
+@folderB = REPLACE_WITH_FOLDER_B_ID
+
+### Create FolderC inside FolderB
+POST {{baseUrl}}/folders
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "name": "Folder C",
+  "parent_id": "{{folderB}}"
+}
+
+@folderC = REPLACE_WITH_FOLDER_C_ID
+
+### Create a file inside FolderC
+POST {{baseUrl}}/files
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "name": "secret-doc.pdf",
+  "folder_id": "{{folderC}}",
+  "size_bytes": 1024
+}
+
+@fileC1 = REPLACE_WITH_FILE_ID
+
+### Charlie has NO access to any of these
+GET {{baseUrl}}/folders/{{folderC}}
+X-User-Id: user3
+
+### Charlie can't access the file either
+GET {{baseUrl}}/files/{{fileC1}}
+X-User-Id: user3
+
+### Alice shares ONLY the top folder (FolderA) with Charlie as viewer
+POST {{baseUrl}}/folders/{{folderA}}/share
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "target_user_id": "user3",
+  "role": "viewer"
+}
+
+### Now Charlie CAN view FolderA
+GET {{baseUrl}}/folders/{{folderA}}
+X-User-Id: user3
+
+### Charlie CAN view FolderB (inherited from FolderA)
+GET {{baseUrl}}/folders/{{folderB}}
+X-User-Id: user3
+
+### Charlie CAN view FolderC (inherited through FolderB -> FolderA)
+GET {{baseUrl}}/folders/{{folderC}}
+X-User-Id: user3
+
+### Charlie CAN view File C1 (inherited through FolderC -> FolderB -> FolderA)
+### THIS IS THE KEY ReBAC DEMONSTRATION!
+GET {{baseUrl}}/files/{{fileC1}}
+X-User-Id: user3
+
+### ==================================================
+### SCENARIO 4: Public Resources (ABAC)
+### ==================================================
+
+### Alice creates a public folder
+POST {{baseUrl}}/folders
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "name": "Public Resources",
+  "is_public": true
+}
+
+@publicFolder = REPLACE_WITH_PUBLIC_FOLDER_ID
+
+### Create a public file
+POST {{baseUrl}}/files
+X-User-Id: user1
+Content-Type: application/json
+
+{
+  "name": "public-guide.pdf",
+  "folder_id": "{{publicFolder}}",
+  "is_public": true
+}
+
+@publicFile = REPLACE_WITH_PUBLIC_FILE_ID
+
+### Charlie (without any share) CAN view public folder
+GET {{baseUrl}}/folders/{{publicFolder}}
+X-User-Id: user3
+
+### Charlie CAN view public file
+GET {{baseUrl}}/files/{{publicFile}}
+X-User-Id: user3
+
+### But Charlie CANNOT edit public resources
+PUT {{baseUrl}}/files/{{publicFile}}
+X-User-Id: user3
+Content-Type: application/json
+
+{
+  "name": "hacked-name.pdf"
+}
+
+### ==================================================
+### SCENARIO 5: Permission Checks API
+### ==================================================
+
+### Check what permissions Charlie has on FolderA
+GET {{baseUrl}}/folders/{{folderA}}/check-permission?permission=view
+X-User-Id: user3
+
+GET {{baseUrl}}/folders/{{folderA}}/check-permission?permission=edit
+X-User-Id: user3
+
+GET {{baseUrl}}/folders/{{folderA}}/check-permission?permission=delete
+X-User-Id: user3
+
+### Check Charlie's permissions on the deeply nested file
+GET {{baseUrl}}/files/{{fileC1}}/check-permission?permission=view
+X-User-Id: user3
+
+GET {{baseUrl}}/files/{{fileC1}}/check-permission?permission=edit
+X-User-Id: user3
+
+### ==================================================
+### CLEANUP (Optional)
+### ==================================================
+
+### Delete folders (only owner can)
+# DELETE {{baseUrl}}/folders/{{folderA}}
+# X-User-Id: user1

@@ -1,0 +1,88 @@
+// Permify Schema for File Management System
+// Demonstrates: RBAC, ABAC, ReBAC
+
+// ===========================================
+// ENTITY: user
+// ===========================================
+entity user {}
+
+// ===========================================
+// ENTITY: organization (for RBAC)
+// ===========================================
+entity organization {
+    // RBAC Roles
+    relation admin @user
+    relation member @user
+
+    // Permissions based on roles
+    permission manage = admin
+    permission access = admin or member
+}
+
+// ===========================================
+// ENTITY: folder
+// ===========================================
+entity folder {
+    // Ownership relation
+    relation owner @user
+    
+    // Sharing relations (ReBAC)
+    relation editor @user
+    relation viewer @user
+    
+    // Parent folder relation (for inheritance - ReBAC)
+    relation parent @folder
+    
+    // ABAC: Attribute for public access
+    attribute is_public boolean
+
+    // ===========================================
+    // PERMISSIONS with inheritance (ReBAC)
+    // ===========================================
+    
+    // View permission: owner, editor, viewer, OR inherited from parent, OR public
+    permission view = owner or editor or viewer or parent.view or is_public
+    
+    // Edit permission: owner, editor, OR inherited from parent (if parent allows edit)
+    permission edit = owner or editor or parent.edit
+    
+    // Delete permission: only owner
+    permission delete = owner
+    
+    // Share permission: owner or editor can share
+    permission share = owner or editor or parent.share
+}
+
+// ===========================================
+// ENTITY: file
+// ===========================================
+entity file {
+    // Ownership relation
+    relation owner @user
+    
+    // Sharing relations (ReBAC)
+    relation editor @user
+    relation viewer @user
+    
+    // Parent folder relation (for inheritance - ReBAC)
+    relation parent @folder
+    
+    // ABAC: Attribute for public access
+    attribute is_public boolean
+
+    // ===========================================
+    // PERMISSIONS with inheritance (ReBAC)
+    // ===========================================
+    
+    // View permission: owner, editor, viewer, OR inherited from parent folder, OR public
+    permission view = owner or editor or viewer or parent.view or is_public
+    
+    // Edit permission: owner, editor, OR inherited from parent folder
+    permission edit = owner or editor or parent.edit
+    
+    // Delete permission: only owner
+    permission delete = owner
+    
+    // Share permission: owner or editor can share
+    permission share = owner or editor or parent.share
+}

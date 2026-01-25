@@ -1,0 +1,62 @@
+version: '3.9'
+
+services:
+  # PostgreSQL for Permify
+  permify-db:
+    image: postgres:15-alpine
+    container_name: permify-db
+    environment:
+      POSTGRES_USER: permify
+      POSTGRES_PASSWORD: permify123
+      POSTGRES_DB: permify
+    ports:
+      - "5433:5432"
+    volumes:
+      - permify_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U permify"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # PostgreSQL for Application Data
+  app-db:
+    image: postgres:15-alpine
+    container_name: app-db
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppass123
+      POSTGRES_DB: filemanager
+    ports:
+      - "5434:5432"
+    volumes:
+      - app_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Permify Authorization Service
+  permify:
+    image: ghcr.io/permify/permify:latest
+    container_name: permify
+    ports:
+      - "3476:3476"  # HTTP
+      - "3478:3478"  # gRPC
+    depends_on:
+      permify-db:
+        condition: service_healthy
+    command: serve
+    environment:
+      PERMIFY_DATABASE_ENGINE: postgres
+      PERMIFY_DATABASE_URI: "postgres://permify:permify123@permify-db:5432/permify?sslmode=disable"
+      PERMIFY_DATABASE_AUTO_MIGRATE: "true"
+      PERMIFY_DATABASE_MAX_OPEN_CONNECTIONS: "20"
+      PERMIFY_SERVICE_CIRCUIT_BREAKER: "false"
+      PERMIFY_LOG_LEVEL: "debug"
+
+volumes:
+  permify_data:
+  app_data:
