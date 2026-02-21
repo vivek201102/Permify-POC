@@ -203,7 +203,7 @@ async function main() {
   const viewCheck = await fetchApi<any>('GET', `/files/${fileId}/check-permission?permission=view`, 'user3');
   const editCheck = await fetchApi<any>('GET', `/files/${fileId}/check-permission?permission=edit`, 'user3');
   const deleteCheck = await fetchApi<any>('GET', `/files/${fileId}/check-permission?permission=delete`, 'user3');
-  
+
   console.log(`   View: ${viewCheck.data?.allowed ? '✅ ALLOWED' : '❌ DENIED'}`);
   console.log(`   Edit: ${editCheck.data?.allowed ? '✅ ALLOWED' : '❌ DENIED'}`);
   console.log(`   Delete: ${deleteCheck.data?.allowed ? '✅ ALLOWED' : '❌ DENIED'}`);

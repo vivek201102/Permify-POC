@@ -6,6 +6,7 @@ import { initPermifyClient, writeSchema, getSchemaVersion } from './services/per
 import userRoutes from './routes/user.routes';
 import folderRoutes from './routes/folder.routes';
 import fileRoutes from './routes/file.routes';
+import accessRoutes from './routes/access.route';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,12 +24,12 @@ app.use((req, res, next) => {
 app.use('/users', userRoutes);
 app.use('/folders', folderRoutes);
 app.use('/files', fileRoutes);
-
+app.use('/access', accessRoutes)
 
 // Health check
 app.get('/health', async (req, res) => {
   const schemaVersion = await getSchemaVersion();
-  res.json({ 
+  res.json({
     status: 'ok',
     service: 'Permify File Manager POC',
     permifySchemaVersion: schemaVersion || 'not loaded'
@@ -79,17 +80,17 @@ app.get('/', (req, res) => {
 // Initialize and start server
 async function start() {
   console.log('🚀 Starting Permify File Manager POC...\n');
-  
+
   // Test database connection
   const dbConnected = await testConnection();
   if (!dbConnected) {
     console.error('❌ Cannot start without database connection');
     process.exit(1);
   }
-  
+
   // Initialize Permify client
   initPermifyClient();
-  
+
   // Try to write schema (if Permify is ready)
   try {
     const schemaPath = path.join(__dirname, '../permify-schema.perm');
@@ -99,7 +100,7 @@ async function start() {
     console.warn('⚠️  Could not write schema to Permify:', error.message);
     console.warn('   Make sure Permify is running and try: npm run schema:write\n');
   }
-  
+
   // Start server
   app.listen(PORT, () => {
     console.log(`\n✅ Server running on http://localhost:${PORT}`);

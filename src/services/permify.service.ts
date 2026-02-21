@@ -35,7 +35,7 @@ export function getClient() {
 // Create tenant if not exists
 export async function ensureTenant(): Promise<void> {
   if (tenantCreated) return;
-  
+
   const client = getClient();
   try {
     await client.tenancy.create({
@@ -59,16 +59,16 @@ export async function ensureTenant(): Promise<void> {
 // Write schema to Permify
 export async function writeSchema(schema: string): Promise<string> {
   const client = getClient();
-  
+
   // Ensure tenant exists first
   await ensureTenant();
-  
+
   try {
     const response = await client.schema.write({
       tenantId: TENANT_ID,
       schema: schema,
     });
-    
+
     schemaVersion = response.schemaVersion || '';
     console.log('✅ Schema written successfully. Version:', schemaVersion);
     return schemaVersion;
@@ -96,7 +96,7 @@ export async function writeRelationship(
   subjectId: string
 ): Promise<boolean> {
   const client = getClient();
-  
+
   try {
     await client.data.write({
       tenantId: TENANT_ID,
@@ -115,7 +115,7 @@ export async function writeRelationship(
         },
       }],
     });
-    
+
     console.log(`✅ Relationship written: ${entityType}:${entityId}#${relation}@${subjectType}:${subjectId}`);
     return true;
   } catch (error: any) {
@@ -133,7 +133,7 @@ export async function deleteRelationship(
   subjectId: string
 ): Promise<boolean> {
   const client = getClient();
-  
+
   try {
     await client.data.delete({
       tenantId: TENANT_ID,
@@ -149,7 +149,7 @@ export async function deleteRelationship(
         },
       },
     });
-    
+
     console.log(`✅ Relationship deleted: ${entityType}:${entityId}#${relation}@${subjectType}:${subjectId}`);
     return true;
   } catch (error: any) {
@@ -172,7 +172,7 @@ export async function writeAttribute(
   const client = getClient();
   const booleanValue = BooleanValue.fromJSON({ data: attributeValue });
   const value = Any.fromJSON({
-    typeUrl:'type.googleapis.com/base.v1.BooleanValue',
+    typeUrl: 'type.googleapis.com/base.v1.BooleanValue',
     value: BooleanValue.encode(booleanValue).finish(),
   })
   try {
@@ -190,7 +190,7 @@ export async function writeAttribute(
         value: value,
       }],
     });
-    
+
     console.log(`✅ Attribute written: ${entityType}:${entityId}$${attributeName}=${attributeValue}`);
     return true;
   } catch (error: any) {
@@ -212,7 +212,7 @@ export async function checkPermission(
   permission: Permission
 ): Promise<boolean> {
   const client = getClient();
-  
+
   try {
     const response = await client.permission.check({
       tenantId: TENANT_ID,
@@ -230,7 +230,7 @@ export async function checkPermission(
         id: userId,
       },
     });
-    
+
     const allowed = response.can === permify.grpc.base.CheckResult.CHECK_RESULT_ALLOWED;
     console.log(`🔐 Permission check: user:${userId} ${permission} ${resourceType}:${resourceId} = ${allowed ? 'ALLOWED' : 'DENIED'}`);
     return allowed;
@@ -288,7 +288,7 @@ export async function setPublic(
   resourceId: string,
   isPublic: boolean
 ): Promise<boolean> {
-    
+
   return writeAttribute(resourceType, resourceId, 'is_public', isPublic);
 }
 
@@ -305,12 +305,12 @@ export async function setupFolderPermissions(
 ): Promise<void> {
   // Set owner
   await setOwner('folder', folderId, ownerId);
-  
+
   // Set parent if exists (for inheritance)
   if (parentFolderId) {
     await setParent('folder', folderId, parentFolderId);
   }
-  
+
   // Set public attribute
   await setPublic('folder', folderId, isPublic);
 }
@@ -324,12 +324,56 @@ export async function setupFilePermissions(
 ): Promise<void> {
   // Set owner
   await setOwner('file', fileId, ownerId);
-  
+
   // Set parent folder if exists (for inheritance)
   if (folderId) {
     await setParent('file', fileId, folderId);
   }
-  
+
   // Set public attribute
   await setPublic('file', fileId, isPublic);
+}
+
+
+export async function subjectFiltering(entityType: string, entityId: string, permission: Permission) {
+  const client = getClient();
+  const schemaVersion = await getSchemaVersion();
+  const data = await client.permission.lookupSubject({
+    tenantId: TENANT_ID,
+    metadata: {
+      schemaVersion: schemaVersion,
+      depth: 20
+    },
+    entity: {
+      type: entityType,
+      id: entityId,
+    },
+    subjectReference: {
+      type: "user"
+    },
+    permission: permission,
+  });
+
+  return data.subjectIds;
+}
+
+export async function lookupEntity(entityType: string, permission: string, userId: string) {
+  const client = getClient();
+  const schemaVersion = await getSchemaVersion()
+  const data = await client.permission.lookupEntity({
+    tenantId: TENANT_ID,
+    metadata: {
+      schemaVersion: schemaVersion,
+      depth: 20
+    },
+    entityType: entityType,
+    permission: permission,
+    subject: {
+      "type": "user",
+      "id": userId
+    },
+    pageSize: 50
+  })
+
+  return data.entityIds;
 }
